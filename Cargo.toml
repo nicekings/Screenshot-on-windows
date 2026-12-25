@@ -1,6 +1,6 @@
 [package]
 name = "chup-man-hinh"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Ứng dụng chụp và ghi chú ảnh màn hình nhẹ cho Windows"
 

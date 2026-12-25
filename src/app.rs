@@ -39,6 +39,9 @@ const AUTO_SAVE: usize = 11;
 const AUTO_START: usize = 12;
 const TAKE_PRTSC: usize = 13;
 const CLOSE_PINS: usize = 15;
+const WEBSITE: usize = 16;
+
+const WEBSITE_URL: &str = "https://premiumvns.com";
 const QUIT: usize = 14;
 const PRESET: usize = 100;
 
@@ -472,6 +475,13 @@ fn show_menu(hwnd: HWND) {
             autostart_enabled(),
         );
         line();
+        let about = CreatePopupMenu();
+        let version = wide(&format!("{NAME} {}", env!("CARGO_PKG_VERSION")));
+        AppendMenuW(about, MF_STRING | MF_GRAYED, 0, version.as_ptr());
+        let author = wide("Tác giả: Premiumvns");
+        AppendMenuW(about, MF_STRING | MF_GRAYED, 0, author.as_ptr());
+        add(about, WEBSITE, "Website: premiumvns.com", false);
+        AppendMenuW(menu, MF_POPUP, about as usize, wide("Giới thiệu").as_ptr());
         add(menu, QUIT, "Thoát", false);
         SetMenuDefaultItem(menu, REGION as u32, 0);
 
@@ -513,6 +523,7 @@ fn menu_command(hwnd: HWND, id: usize) {
         AUTO_START => set_autostart(!autostart_enabled()),
         TAKE_PRTSC => give_prtsc_to_snipping(hwnd, snipping_owns_prtsc() == Some(false)),
         CLOSE_PINS => pin::close_all(),
+        WEBSITE => shell_open(WEBSITE_URL),
         QUIT => unsafe {
             DestroyWindow(hwnd);
         },

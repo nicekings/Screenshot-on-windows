@@ -75,3 +75,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `overlay.rs` | Cửa sổ chọn vùng và ghi chú |
 | `pin.rs` | Ảnh ghim |
 | `app.rs` | Khay hệ thống, phím tắt, cấu hình |
+
+## Tác giả
+
+Premiumvns, <https://premiumvns.com>

@@ -6,6 +6,7 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/app.ico")
             .set_manifest_file("assets/app.manifest")
+            .set("CompanyName", "Premiumvns")
             .set("ProductName", "Chụp Màn Hình")
             .set("FileDescription", "Chụp Màn Hình");
         res.compile()
