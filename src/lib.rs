@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod geom;
+pub mod lang;
 pub mod model;
 pub mod textedit;
 pub mod toolbar;

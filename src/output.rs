@@ -1,6 +1,7 @@
 //! Đưa ảnh ra ngoài: clipboard và tệp PNG/JPG/BMP.
 use crate::geom::Rect;
 use crate::gfx::{Frame, wide};
+use crate::lang::tr;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
@@ -143,12 +144,16 @@ impl Image {
             "bmp" => (BMP, null()),
             _ => (PNG, null()),
         };
-        let bitmap = self.bitmap().ok_or("Không đủ bộ nhớ để tạo ảnh.")?;
+        let bitmap = self.bitmap().ok_or(tr(
+            "Không đủ bộ nhớ để tạo ảnh.",
+            "Not enough memory to create the image.",
+        ))?;
         let name = wide(&path.to_string_lossy());
         match unsafe { GdipSaveImageToFile(bitmap.0, name.as_ptr(), &id, params) } {
             0 => Ok(()),
             code => Err(format!(
-                "Không ghi được tệp:\n{}\n(mã lỗi GDI+ {code})",
+                "{}\n{}\n(GDI+ {code})",
+                tr("Không ghi được tệp:", "Could not write the file:"),
                 path.display()
             )),
         }
@@ -238,13 +243,21 @@ fn with_clipboard(owner: HWND, f: impl FnOnce() -> bool) -> Result<(), String> {
                 return if ok {
                     Ok(())
                 } else {
-                    Err("Không đủ bộ nhớ để sao chép ảnh.".into())
+                    Err(tr(
+                        "Không đủ bộ nhớ để sao chép ảnh.",
+                        "Not enough memory to copy the image.",
+                    )
+                    .into())
                 };
             }
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
     }
-    Err("Clipboard đang bị ứng dụng khác chiếm giữ. Hãy thử lại.".into())
+    Err(tr(
+        "Clipboard đang bị ứng dụng khác chiếm giữ. Hãy thử lại.",
+        "Another app is holding the clipboard. Please try again.",
+    )
+    .into())
 }
 
 unsafe fn put(format: u32, bytes: &[u8]) -> bool {
@@ -327,8 +340,14 @@ pub fn file_stem() -> String {
     let mut t = SYSTEMTIME::default();
     unsafe { GetLocalTime(&mut t) };
     format!(
-        "ChupManHinh_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}",
-        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+        "{}_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}",
+        tr("ChupManHinh", "Screenshot"),
+        t.wYear,
+        t.wMonth,
+        t.wDay,
+        t.wHour,
+        t.wMinute,
+        t.wSecond
     )
 }
 

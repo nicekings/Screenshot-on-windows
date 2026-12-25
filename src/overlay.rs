@@ -3,6 +3,7 @@ use crate::capture::{Monitor, Shot, Window};
 use crate::config::Config;
 use crate::geom::*;
 use crate::gfx::{Frame, opaque, wide};
+use crate::lang::tr;
 use crate::model::*;
 use crate::output::{self, Image};
 use crate::render::{self, BarState};
@@ -145,7 +146,12 @@ pub fn register(update_config: UpdateConfig) {
 
 pub fn open(shot: Shot, mode: Mode, cfg: &Config) -> Result<(), String> {
     let (w, h) = (shot.image.w, shot.image.h);
-    let frame = || Frame::new(w, h).ok_or("Không đủ bộ nhớ để chụp màn hình.");
+    let frame = || {
+        Frame::new(w, h).ok_or(tr(
+            "Không đủ bộ nhớ để chụp màn hình.",
+            "Not enough memory to capture the screen.",
+        ))
+    };
     let (canvas, back, mut dimmed) = (frame()?, frame()?, frame()?);
     canvas.copy_from(&shot.image, canvas.area());
     for (d, s) in dimmed.pixels_mut().iter_mut().zip(shot.image.pixels()) {
@@ -201,7 +207,7 @@ pub fn open(shot: Shot, mode: Mode, cfg: &Config) -> Result<(), String> {
         }
     };
 
-    let (class, title) = (wide(CLASS), wide("Chụp Màn Hình"));
+    let (class, title) = (wide(CLASS), wide(crate::app::name()));
     unsafe {
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
@@ -218,7 +224,11 @@ pub fn open(shot: Shot, mode: Mode, cfg: &Config) -> Result<(), String> {
             std::ptr::null(),
         );
         if hwnd.is_null() {
-            return Err("Không tạo được cửa sổ chụp.".into());
+            return Err(tr(
+                "Không tạo được cửa sổ chụp.",
+                "Could not create the capture window.",
+            )
+            .into());
         }
         o.hwnd = hwnd;
         o.looks = o.patches();
@@ -313,7 +323,7 @@ pub fn report(owner: HWND, r: Result<(), String>) {
             MessageBoxW(
                 owner,
                 wide(&e).as_ptr(),
-                wide("Chụp Màn Hình").as_ptr(),
+                wide(crate::app::name()).as_ptr(),
                 flags,
             )
         };
@@ -603,8 +613,12 @@ impl Overlay {
         idle.then(|| {
             let m = self.monitor(self.mouse);
             let p = self.back.painter(rect(0, 0, 1, 1));
-            let r =
-                render::label_rect(&p, HINT, pt(0, m.area.t + (24.0 * m.scale) as i32), m.scale);
+            let r = render::label_rect(
+                &p,
+                hint_text(),
+                pt(0, m.area.t + (24.0 * m.scale) as i32),
+                m.scale,
+            );
             (r.offset(m.area.center().x - r.w() / 2, 0), m.scale)
         })
     }
@@ -638,12 +652,13 @@ impl Overlay {
         let none = (Rect::default(), 0);
         let mouse = (self.mouse.x as u64) << 32 | self.mouse.y as u32 as u64;
         let edge = self.px(8.0);
-        let label = self.size_label().map(|(text, at)| {
+        // Kích thước phải nằm trong trạng thái: "400 × 195" và "800 × 390" dài như nhau.
+        let size = self
+            .lit()
+            .map_or(0, |r| (r.w() as u64) << 32 | r.h() as u64);
+        let label = self.size_label().map(|(_, at)| {
             // Rộng dư ra, khỏi phải đo chữ ở mỗi lần rê chuột.
-            (
-                Rect::xywh(at.x, at.y, self.px(140.0), self.px(28.0)),
-                text.len() as u64,
-            )
+            (Rect::xywh(at.x, at.y, self.px(140.0), self.px(28.0)), size)
         });
         let st = self.bar_state();
         let hover = match st.hover {
@@ -760,7 +775,7 @@ impl Overlay {
             render::label(&p, &text, render::label_rect(&p, &text, at, scale), scale);
         }
         if let Some((r, scale)) = self.hint() {
-            render::label(&p, HINT, r, scale);
+            render::label(&p, hint_text(), r, scale);
         }
         if let Some(bar) = self.bar() {
             render::bar(&p, bar, scale, &self.bar_state());
@@ -833,7 +848,7 @@ impl Overlay {
             Rect::xywh(r.l + self.px(8.0), sy, swatch, swatch),
             opaque(rgb),
         );
-        let text = format!("#{rgb:06X}  (C: chép)");
+        let text = format!("#{rgb:06X}  {}", tr("(C: chép)", "(C: copy)"));
         p.text(
             &text,
             x + 18.0 * scale,
@@ -1398,7 +1413,12 @@ impl Overlay {
     }
 }
 
-const HINT: &str = "Kéo chuột để chọn vùng  •  Bấm để chọn cửa sổ  •  Esc để thoát";
+fn hint_text() -> &'static str {
+    tr(
+        "Kéo chuột để chọn vùng  •  Bấm để chọn cửa sổ  •  Esc để thoát",
+        "Drag to select an area  •  Click to pick a window  •  Esc to cancel",
+    )
+}
 const HANDLE_REACH: f32 = 8.0;
 const MAG_W: i32 = 19;
 const MAG_H: i32 = 11;

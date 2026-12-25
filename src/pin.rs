@@ -1,6 +1,7 @@
 //! Ảnh ghim: cửa sổ nhỏ luôn nổi trên các cửa sổ khác.
 use crate::geom::*;
 use crate::gfx::wide;
+use crate::lang::tr;
 use crate::output::Image;
 use crate::overlay::report;
 use std::cell::Cell;
@@ -43,7 +44,7 @@ pub fn register() {
 
 /// Ghim ảnh ngay tại chỗ vừa chụp (`at` là toạ độ màn hình).
 pub fn open(img: Image, at: Pt) {
-    let (class, title) = (wide(CLASS), wide("Ảnh ghim"));
+    let (class, title) = (wide(CLASS), wide(tr("Ảnh ghim", "Pinned image")));
     let (w, h) = (img.w + 2 * BORDER, img.h + 2 * BORDER);
     let pin = Rc::new(Pin {
         img,
@@ -65,7 +66,10 @@ pub fn open(img: Image, at: Pt) {
             null(),
         );
         if hwnd.is_null() {
-            return report(null_mut(), Err("Không ghim được ảnh.".into()));
+            return report(
+                null_mut(),
+                Err(tr("Không ghim được ảnh.", "Could not pin the image.").into()),
+            );
         }
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::into_raw(pin) as isize);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -140,10 +144,10 @@ unsafe fn menu(hwnd: HWND, pin: &Pin, at: Pt) {
     unsafe {
         let m = CreatePopupMenu();
         for (id, text) in [
-            (COPY, "Sao chép\tCtrl+C"),
-            (SAVE, "Lưu thành tệp…\tCtrl+S"),
-            (ACTUAL, "Kích thước gốc\t0"),
-            (CLOSE, "Đóng\tEsc"),
+            (COPY, tr("Sao chép\tCtrl+C", "Copy\tCtrl+C")),
+            (SAVE, tr("Lưu thành tệp…\tCtrl+S", "Save to file…\tCtrl+S")),
+            (ACTUAL, tr("Kích thước gốc\t0", "Actual size\t0")),
+            (CLOSE, tr("Đóng\tEsc", "Close\tEsc")),
         ] {
             AppendMenuW(m, MF_STRING, id as usize, wide(text).as_ptr());
         }

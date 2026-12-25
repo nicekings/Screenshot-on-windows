@@ -1,5 +1,7 @@
 # Chụp Màn Hình cho Windows
 
+*Lightweight screenshot and annotation tool for Windows, available in Vietnamese and English.*
+
 Ứng dụng chụp và ghi chú ảnh màn hình viết bằng Rust. Một tệp `.exe` khoảng 400 KB, không cần
 cài đặt, nằm im ở khay hệ thống tới khi bạn nhấn **PrtSc**.
 
@@ -48,6 +50,9 @@ bản mỗi lần sao chép, đổi phím chụp, hoặc cho chạy cùng Window
 > **Che mờ** đủ để không đọc được bằng mắt, nhưng với mật khẩu hay mã OTP hãy cắt hẳn khỏi vùng
 > chụp hoặc phủ nhiều lớp: ảnh ghép ô vẫn giữ lại chút thông tin về nội dung gốc.
 
+Giao diện có tiếng Việt và tiếng Anh, đổi ở *Ngôn ngữ / Language* trong menu khay. Lần chạy đầu
+app tự chọn theo ngôn ngữ và vùng của Windows.
+
 ## Biên dịch
 
 Trên Windows, cài [Rust](https://rustup.rs) rồi chạy:
@@ -69,7 +74,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 
 | Tệp | Vai trò |
 |---|---|
-| `geom.rs`, `model.rs`, `textedit.rs`, `toolbar.rs`, `config.rs` | Lõi thuần Rust, có test |
+| `geom.rs`, `model.rs`, `textedit.rs`, `toolbar.rs`, `config.rs`, `lang.rs` | Lõi thuần Rust, có test |
 | `gfx.rs`, `render.rs` | Vẽ bằng GDI/GDI+ có sẵn trong Windows |
 | `capture.rs`, `output.rs` | Chụp màn hình; clipboard và lưu tệp |
 | `overlay.rs` | Cửa sổ chọn vùng và ghi chú |

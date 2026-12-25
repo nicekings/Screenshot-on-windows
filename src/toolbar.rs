@@ -1,5 +1,6 @@
 //! Bố cục thanh công cụ: hai hàng, mỗi ô 42 điểm ở tỉ lệ 100%.
 use crate::geom::*;
+use crate::lang::tr;
 use crate::model::{COLORS, Tool};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,25 +77,58 @@ pub fn place(sel: Rect, screen: Rect, scale: f32) -> Rect {
 pub fn tooltip(cmd: Cmd) -> &'static str {
     match cmd {
         Cmd::Tool(t) => match t {
-            Tool::Move => "Di chuyển vùng chọn hoặc hình đã vẽ (V)",
-            Tool::Pen => "Bút vẽ tự do (P)",
-            Tool::Line => "Đường thẳng (L), giữ Shift để vẽ thẳng góc",
-            Tool::Arrow => "Mũi tên (A)",
-            Tool::Rect => "Khung chữ nhật (R), giữ Shift để vẽ vuông",
-            Tool::Ellipse => "Hình elip (E), giữ Shift để vẽ tròn",
-            Tool::Highlight => "Bút dạ quang (H)",
-            Tool::Text => "Viết chữ (T), Shift+Enter để xuống dòng",
-            Tool::Number => "Đánh số thứ tự (N)",
-            Tool::Mosaic => "Che mờ thông tin (M)",
+            Tool::Move => tr(
+                "Di chuyển vùng chọn hoặc hình đã vẽ (V)",
+                "Move the selection or a drawn shape (V)",
+            ),
+            Tool::Pen => tr("Bút vẽ tự do (P)", "Pen (P)"),
+            Tool::Line => tr(
+                "Đường thẳng (L), giữ Shift để vẽ thẳng góc",
+                "Line (L), hold Shift to snap the angle",
+            ),
+            Tool::Arrow => tr("Mũi tên (A)", "Arrow (A)"),
+            Tool::Rect => tr(
+                "Khung chữ nhật (R), giữ Shift để vẽ vuông",
+                "Rectangle (R), hold Shift for a square",
+            ),
+            Tool::Ellipse => tr(
+                "Hình elip (E), giữ Shift để vẽ tròn",
+                "Ellipse (E), hold Shift for a circle",
+            ),
+            Tool::Highlight => tr("Bút dạ quang (H)", "Highlighter (H)"),
+            Tool::Text => tr(
+                "Viết chữ (T), Shift+Enter để xuống dòng",
+                "Text (T), Shift+Enter for a new line",
+            ),
+            Tool::Number => tr("Đánh số thứ tự (N)", "Numbered marker (N)"),
+            Tool::Mosaic => tr("Che mờ thông tin (M)", "Blur out information (M)"),
         },
-        Cmd::Undo => "Hoàn tác (Ctrl+Z)",
-        Cmd::Redo => "Làm lại (Ctrl+Y)",
-        Cmd::Copy => "Sao chép để dán vào chat (Enter hoặc Ctrl+C)",
-        Cmd::Save => "Lưu thành tệp (Ctrl+S)",
-        Cmd::Close => "Đóng (Esc)",
-        Cmd::Pin => "Ghim ảnh nổi trên màn hình (G)",
-        Cmd::Color(i) => ["Đỏ", "Cam", "Vàng", "Xanh lá", "Xanh dương", "Đen", "Trắng"][i],
-        Cmd::Level(i) => ["Nét mảnh", "Nét vừa", "Nét đậm"][i],
+        Cmd::Undo => tr("Hoàn tác (Ctrl+Z)", "Undo (Ctrl+Z)"),
+        Cmd::Redo => tr("Làm lại (Ctrl+Y)", "Redo (Ctrl+Y)"),
+        Cmd::Copy => tr(
+            "Sao chép để dán vào chat (Enter hoặc Ctrl+C)",
+            "Copy to paste into a chat (Enter or Ctrl+C)",
+        ),
+        Cmd::Save => tr("Lưu thành tệp (Ctrl+S)", "Save to file (Ctrl+S)"),
+        Cmd::Close => tr("Đóng (Esc)", "Close (Esc)"),
+        Cmd::Pin => tr(
+            "Ghim ảnh nổi trên màn hình (G)",
+            "Pin the image on top of the screen (G)",
+        ),
+        Cmd::Color(i) => [
+            tr("Đỏ", "Red"),
+            tr("Cam", "Orange"),
+            tr("Vàng", "Yellow"),
+            tr("Xanh lá", "Green"),
+            tr("Xanh dương", "Blue"),
+            tr("Đen", "Black"),
+            tr("Trắng", "White"),
+        ][i],
+        Cmd::Level(i) => [
+            tr("Nét mảnh", "Thin"),
+            tr("Nét vừa", "Medium"),
+            tr("Nét đậm", "Thick"),
+        ][i],
     }
 }
 

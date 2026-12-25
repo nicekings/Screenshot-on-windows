@@ -2,6 +2,7 @@
 use crate::capture;
 use crate::config::*;
 use crate::gfx::{self, wide};
+use crate::lang::{self, Lang, tr};
 use crate::output::{self, Image};
 use crate::overlay::{self, Mode, report};
 use crate::pin;
@@ -9,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Globalization::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -19,7 +21,11 @@ use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS: &str = "ChupManHinhMain";
-const NAME: &str = "Chụp Màn Hình";
+/// Tên hiển thị của ứng dụng.
+pub fn name() -> &'static str {
+    tr("Chụp Màn Hình", "Screen Capture")
+}
+
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "ChupManHinh";
 /// Khởi động cùng Windows thì chạy im lặng, không hiện thông báo chào.
@@ -40,6 +46,8 @@ const AUTO_START: usize = 12;
 const TAKE_PRTSC: usize = 13;
 const CLOSE_PINS: usize = 15;
 const WEBSITE: usize = 16;
+const LANG_VI: usize = 17;
+const LANG_EN: usize = 18;
 
 const WEBSITE_URL: &str = "https://premiumvns.com";
 const QUIT: usize = 14;
@@ -99,15 +107,26 @@ pub fn run() {
             return;
         }
         if !gfx::init() {
-            return report(null_mut(), Err("Không khởi động được GDI+.".into()));
+            return report(
+                null_mut(),
+                Err(tr("Không khởi động được GDI+.", "Could not start GDI+.").into()),
+            );
         }
-        if let Ok(text) = std::fs::read_to_string(output::config_path()) {
-            CONFIG.set(Config::parse(&text));
-        }
+        // Đã có cấu hình mà chưa ghi ngôn ngữ là người dùng bản cũ, vốn chỉ có tiếng Việt.
+        let first_run = match std::fs::read_to_string(output::config_path()) {
+            Ok(text) => {
+                CONFIG.set(Config::parse(&text));
+                Lang::Vi
+            }
+            Err(_) => guess_lang(),
+        };
+        lang::set(config().lang.unwrap_or(first_run));
+        let chosen = lang::current();
+        update_config(&|c| c.lang = Some(chosen));
         overlay::register(update_config);
         pin::register();
 
-        let (class, title) = (wide(CLASS), wide(NAME));
+        let (class, title) = (wide(CLASS), wide(name()));
         let instance = GetModuleHandleW(null());
         let wc = WNDCLASSW {
             lpfnWndProc: Some(proc),
@@ -132,7 +151,10 @@ pub fn run() {
             null(),
         );
         if hwnd.is_null() {
-            return report(null_mut(), Err("Không khởi động được ứng dụng.".into()));
+            return report(
+                null_mut(),
+                Err(tr("Không khởi động được ứng dụng.", "Could not start the app.").into()),
+            );
         }
         MAIN.set(hwnd);
         TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
@@ -142,9 +164,13 @@ pub fn run() {
         if !failed.is_empty() {
             warn_hotkeys(&failed);
         } else if !quiet {
+            let key = config().region;
             tray(
                 NIM_MODIFY,
-                Some(&format!("Nhấn {} để chụp vùng màn hình.", config().region)),
+                Some(tr(
+                    &format!("Nhấn {key} để chụp vùng màn hình."),
+                    &format!("Press {key} to capture an area."),
+                )),
             );
         }
         if autostart_enabled() {
@@ -159,6 +185,19 @@ pub fn run() {
             DispatchMessageW(&msg);
         }
     }
+}
+
+/// Nhiều người Việt dùng Windows tiếng Anh, nên xét cả vùng và định dạng ngày giờ
+/// chứ không chỉ ngôn ngữ hiển thị.
+fn guess_lang() -> Lang {
+    const VIETNAMESE: u16 = 0x2A;
+    const VIETNAM: i32 = 251;
+    let vietnamese = unsafe {
+        GetUserDefaultUILanguage() & 0x3FF == VIETNAMESE
+            || GetUserDefaultLangID() & 0x3FF == VIETNAMESE
+            || GetUserGeoID(GEOCLASS_NATION as _) == VIETNAM
+    };
+    if vietnamese { Lang::Vi } else { Lang::En }
 }
 
 /// Đăng ký lại mọi phím tắt, trả về những phím bị ứng dụng khác chiếm.
@@ -188,11 +227,16 @@ fn warn_hotkeys(failed: &[Hotkey]) {
         .map(Hotkey::to_string)
         .collect::<Vec<_>>()
         .join(", ");
-    let text = format!(
+    let vi = format!(
         "Phím {list} đang bị ứng dụng khác dùng. Bấm vào biểu tượng này để chụp, \
          hoặc bấm chuột phải để đổi phím."
     );
-    tray(NIM_MODIFY, Some(&text));
+    let en = format!(
+        "{list} is in use by another app. Click this icon to capture, \
+         or right-click to change the key."
+    );
+    let text = tr(&vi, &en);
+    tray(NIM_MODIFY, Some(text));
 }
 
 fn tray(action: NOTIFY_ICON_MESSAGE, balloon: Option<&str>) {
@@ -210,11 +254,11 @@ fn tray(action: NOTIFY_ICON_MESSAGE, balloon: Option<&str>) {
             hIcon: LoadIconW(GetModuleHandleW(null()) as _, 1 as _),
             ..Default::default()
         };
-        fill(&mut d.szTip, &format!("{NAME} ({})", config().region));
+        fill(&mut d.szTip, &format!("{} ({})", name(), config().region));
         if let Some(text) = balloon {
             d.uFlags |= NIF_INFO;
             d.dwInfoFlags = NIIF_INFO;
-            fill(&mut d.szInfoTitle, NAME);
+            fill(&mut d.szInfoTitle, name());
             fill(&mut d.szInfo, text);
         }
         Shell_NotifyIconW(action, &d);
@@ -226,7 +270,13 @@ fn capture(mode: Mode) {
         return;
     }
     let result = capture::take()
-        .ok_or_else(|| "Windows không cho chụp màn hình lúc này.".to_string())
+        .ok_or_else(|| {
+            tr(
+                "Windows không cho chụp màn hình lúc này.",
+                "Windows is not allowing screen capture right now.",
+            )
+            .to_string()
+        })
         .and_then(|shot| overlay::open(shot, mode, &config()));
     report(null_mut(), result);
 }
@@ -237,7 +287,13 @@ pub fn deliver(img: Image) {
     if config().auto_save {
         let dir = save_dir();
         let saved = std::fs::create_dir_all(&dir)
-            .map_err(|e| format!("Không tạo được thư mục {}:\n{e}", dir.display()))
+            .map_err(|e| {
+                format!(
+                    "{} {}:\n{e}",
+                    tr("Không tạo được thư mục", "Could not create the folder"),
+                    dir.display()
+                )
+            })
             .and_then(|_| img.save(&output::fresh_path(&dir)));
         report(null_mut(), saved);
     }
@@ -246,8 +302,14 @@ pub fn deliver(img: Image) {
 pub fn ask_save_path(owner: HWND) -> Option<PathBuf> {
     let dir = save_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let (dir, title) = (wide(&dir.to_string_lossy()), wide("Lưu ảnh chụp"));
-    let filter = wide("Ảnh PNG\0*.png\0Ảnh JPG\0*.jpg;*.jpeg\0Ảnh BMP\0*.bmp\0");
+    let (dir, title) = (
+        wide(&dir.to_string_lossy()),
+        wide(tr("Lưu ảnh chụp", "Save screenshot")),
+    );
+    let filter = wide(tr(
+        "Ảnh PNG\0*.png\0Ảnh JPG\0*.jpg;*.jpeg\0Ảnh BMP\0*.bmp\0",
+        "PNG image\0*.png\0JPG image\0*.jpg;*.jpeg\0BMP image\0*.bmp\0",
+    ));
     let ext = wide("png");
     let mut name = wide(&output::file_stem());
     name.resize(4096, 0);
@@ -385,15 +447,28 @@ fn give_prtsc_to_snipping(hwnd: HWND, on: bool) {
         )
     };
     if code != ERROR_SUCCESS {
-        let e = "Không đổi được thiết lập phím PrtSc của Windows.";
+        let e = tr(
+            "Không đổi được thiết lập phím PrtSc của Windows.",
+            "Could not change the Windows PrtSc setting.",
+        );
         return report(null_mut(), Err(e.into()));
     }
     let failed = register_hotkeys(hwnd);
     if on {
-        tray(NIM_MODIFY, Some("Đã trả phím PrtSc cho Snipping Tool."));
+        tray(
+            NIM_MODIFY,
+            Some(tr(
+                "Đã trả phím PrtSc cho Snipping Tool.",
+                "PrtSc was given back to Snipping Tool.",
+            )),
+        );
     } else if failed.is_empty() {
-        let text = "Đã nhận phím PrtSc. Nếu Snipping Tool vẫn hiện, hãy đăng xuất \
-                    Windows rồi đăng nhập lại.";
+        let text = tr(
+            "Đã nhận phím PrtSc. Nếu Snipping Tool vẫn hiện, hãy đăng xuất \
+             Windows rồi đăng nhập lại.",
+            "PrtSc now opens Screen Capture. If Snipping Tool still appears, sign out of \
+             Windows and sign in again.",
+        );
         tray(NIM_MODIFY, Some(text));
     } else {
         warn_hotkeys(&failed);
@@ -408,12 +483,23 @@ fn offer_prtsc(hwnd: HWND) {
         return;
     }
     update_config(&|c| c.asked_prtsc = true);
-    let text = "Windows đang dành phím PrtSc cho Snipping Tool.\n\n\
-                Dùng phím này cho Chụp Màn Hình?\n\n\
-                Có thể đổi lại bất cứ lúc nào trong menu ở khay hệ thống.";
+    let text = tr(
+        "Windows đang dành phím PrtSc cho Snipping Tool.\n\n\
+         Dùng phím này cho Chụp Màn Hình?\n\n\
+         Có thể đổi lại bất cứ lúc nào trong menu ở khay hệ thống.",
+        "Windows is reserving PrtSc for Snipping Tool.\n\n\
+         Use this key for Screen Capture instead?\n\n\
+         You can change this at any time in the tray menu.",
+    );
     let flags = MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND;
-    let answer =
-        unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide(NAME).as_ptr(), flags) };
+    let answer = unsafe {
+        MessageBoxW(
+            null_mut(),
+            wide(text).as_ptr(),
+            wide(name()).as_ptr(),
+            flags,
+        )
+    };
     if answer == IDYES {
         give_prtsc_to_snipping(hwnd, false);
     }
@@ -429,32 +515,72 @@ fn show_menu(hwnd: HWND) {
             AppendMenuW(m, flags, id, wide(text).as_ptr());
         };
         let line = || AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        add(menu, REGION, &format!("Chụp vùng\t{}", c.region), false);
+        add(
+            menu,
+            REGION,
+            &format!("{}\t{}", tr("Chụp vùng", "Capture area"), c.region),
+            false,
+        );
         add(
             menu,
             FULL,
-            &format!("Chụp toàn màn hình\t{}", c.full),
+            &format!(
+                "{}\t{}",
+                tr("Chụp toàn màn hình", "Capture full screen"),
+                c.full
+            ),
             false,
         );
         add(
             menu,
             WINDOW,
-            &format!("Chụp cửa sổ đang mở\t{}", c.window),
+            &format!(
+                "{}\t{}",
+                tr("Chụp cửa sổ đang mở", "Capture active window"),
+                c.window
+            ),
             false,
         );
         add(
             menu,
             LAST,
-            &format!("Chụp lại vùng vừa rồi\t{}", c.last),
+            &format!(
+                "{}\t{}",
+                tr("Chụp lại vùng vừa rồi", "Capture last area again"),
+                c.last
+            ),
             false,
         );
-        add(menu, DELAYED, "Chụp vùng sau 3 giây", false);
+        add(
+            menu,
+            DELAYED,
+            tr("Chụp vùng sau 3 giây", "Capture area in 3 seconds"),
+            false,
+        );
         if pin::any() {
-            add(menu, CLOSE_PINS, "Đóng mọi ảnh ghim", false);
+            add(
+                menu,
+                CLOSE_PINS,
+                tr("Đóng mọi ảnh ghim", "Close all pinned images"),
+                false,
+            );
         }
         line();
-        add(menu, OPEN_DIR, "Mở thư mục ảnh", false);
-        add(menu, AUTO_SAVE, "Tự lưu một bản khi sao chép", c.auto_save);
+        add(
+            menu,
+            OPEN_DIR,
+            tr("Mở thư mục ảnh", "Open image folder"),
+            false,
+        );
+        add(
+            menu,
+            AUTO_SAVE,
+            tr(
+                "Tự lưu một bản khi sao chép",
+                "Also save a file when copying",
+            ),
+            c.auto_save,
+        );
         line();
         for (i, k) in PRESETS.iter().enumerate() {
             add(keys, PRESET + i, k, Hotkey::parse(k) == Some(c.region));
@@ -463,26 +589,45 @@ fn show_menu(hwnd: HWND) {
             menu,
             MF_POPUP,
             keys as usize,
-            wide("Phím chụp vùng").as_ptr(),
+            wide(tr("Phím chụp vùng", "Area capture key")).as_ptr(),
         );
         if let Some(owned) = snipping_owns_prtsc() {
-            add(menu, TAKE_PRTSC, "Dùng PrtSc thay Snipping Tool", !owned);
+            add(
+                menu,
+                TAKE_PRTSC,
+                tr(
+                    "Dùng PrtSc thay Snipping Tool",
+                    "Use PrtSc instead of Snipping Tool",
+                ),
+                !owned,
+            );
         }
         add(
             menu,
             AUTO_START,
-            "Khởi động cùng Windows",
+            tr("Khởi động cùng Windows", "Start with Windows"),
             autostart_enabled(),
         );
         line();
+        let langs = CreatePopupMenu();
+        add(langs, LANG_VI, "Tiếng Việt", lang::current() == Lang::Vi);
+        add(langs, LANG_EN, "English", lang::current() == Lang::En);
+        // Ghi cả hai thứ tiếng để ai lỡ đổi nhầm vẫn tìm được đường quay lại.
+        let title = wide("Ngôn ngữ / Language");
+        AppendMenuW(menu, MF_POPUP, langs as usize, title.as_ptr());
         let about = CreatePopupMenu();
-        let version = wide(&format!("{NAME} {}", env!("CARGO_PKG_VERSION")));
+        let version = wide(&format!("{} {}", name(), env!("CARGO_PKG_VERSION")));
         AppendMenuW(about, MF_STRING | MF_GRAYED, 0, version.as_ptr());
-        let author = wide("Tác giả: Premiumvns");
+        let author = wide(tr("Tác giả: Premiumvns", "Author: Premiumvns"));
         AppendMenuW(about, MF_STRING | MF_GRAYED, 0, author.as_ptr());
         add(about, WEBSITE, "Website: premiumvns.com", false);
-        AppendMenuW(menu, MF_POPUP, about as usize, wide("Giới thiệu").as_ptr());
-        add(menu, QUIT, "Thoát", false);
+        AppendMenuW(
+            menu,
+            MF_POPUP,
+            about as usize,
+            wide(tr("Giới thiệu", "About")).as_ptr(),
+        );
+        add(menu, QUIT, tr("Thoát", "Exit"), false);
         SetMenuDefaultItem(menu, REGION as u32, 0);
 
         let mut p = POINT::default();
@@ -523,6 +668,12 @@ fn menu_command(hwnd: HWND, id: usize) {
         AUTO_START => set_autostart(!autostart_enabled()),
         TAKE_PRTSC => give_prtsc_to_snipping(hwnd, snipping_owns_prtsc() == Some(false)),
         CLOSE_PINS => pin::close_all(),
+        LANG_VI | LANG_EN => {
+            let new = if id == LANG_VI { Lang::Vi } else { Lang::En };
+            lang::set(new);
+            update_config(&|c| c.lang = Some(new));
+            tray(NIM_MODIFY, None);
+        }
         WEBSITE => shell_open(WEBSITE_URL),
         QUIT => unsafe {
             DestroyWindow(hwnd);

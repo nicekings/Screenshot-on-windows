@@ -8,7 +8,7 @@ fn main() {
             .set_manifest_file("assets/app.manifest")
             .set("CompanyName", "Premiumvns")
             .set("ProductName", "Chụp Màn Hình")
-            .set("FileDescription", "Chụp Màn Hình");
+            .set("FileDescription", "Chụp Màn Hình (Screen Capture)");
         res.compile()
             .expect("không biên dịch được resource của Windows");
     }

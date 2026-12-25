@@ -1,5 +1,6 @@
 //! Cấu hình người dùng, lưu dạng `khoá=giá trị` trong config.ini.
 use crate::geom::{Rect, rect};
+use crate::lang::Lang;
 use crate::model::COLORS;
 
 pub const MOD_ALT: u32 = 1;
@@ -84,6 +85,8 @@ pub struct Config {
     pub last_area: Option<Rect>,
     /// Đã hỏi về phím PrtSc của Windows 11 rồi thì không hỏi lại.
     pub asked_prtsc: bool,
+    /// Chưa chọn thì đoán theo Windows.
+    pub lang: Option<Lang>,
     /// Rỗng nghĩa là thư mục Ảnh\Screenshots.
     pub save_dir: String,
 }
@@ -113,6 +116,7 @@ impl Default for Config {
             auto_save: false,
             last_area: None,
             asked_prtsc: false,
+            lang: None,
             save_dir: String::new(),
         }
     }
@@ -136,6 +140,7 @@ impl Config {
                 "phim_vung_cu" => c.last = Hotkey::parse(v).unwrap_or(c.last),
                 "vung_cu" => c.last_area = parse_rect(v),
                 "da_hoi_prtsc" => c.asked_prtsc = v == "1",
+                "ngon_ngu" => c.lang = Lang::parse(v),
                 "mau" => c.color = index(v, COLORS.len(), c.color),
                 "mau_da_quang" => c.highlight = index(v, COLORS.len(), c.highlight),
                 "net" => c.level = index(v, 3, c.level),
@@ -154,7 +159,7 @@ impl Config {
         format!(
             "phim_chup_vung={}\r\nphim_toan_man_hinh={}\r\nphim_cua_so={}\r\nmau={}\r\n\
              mau_da_quang={}\r\nnet={}\r\ntu_luu={}\r\nthu_muc={}\r\nphim_vung_cu={}\r\n\
-             vung_cu={}\r\nda_hoi_prtsc={}\r\n",
+             vung_cu={}\r\nda_hoi_prtsc={}\r\nngon_ngu={}\r\n",
             self.region,
             self.full,
             self.window,
@@ -165,7 +170,8 @@ impl Config {
             self.save_dir,
             self.last,
             area,
-            self.asked_prtsc as u8
+            self.asked_prtsc as u8,
+            self.lang.map_or("", Lang::code)
         )
     }
 }
@@ -209,6 +215,7 @@ mod tests {
             auto_save: true,
             last_area: Some(rect(-1280, 10, -20, 700)),
             asked_prtsc: true,
+            lang: Some(Lang::En),
             save_dir: r"D:\Ảnh chụp = mới".into(),
             ..Config::default()
         };
