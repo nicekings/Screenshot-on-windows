@@ -9,7 +9,7 @@ Yêu cầu: Windows 10 (1703) trở lên, 64 bit.
 
 ## Cách dùng
 
-1. Chạy `chup-man-hinh.exe`. Biểu tượng hiện ở khay hệ thống.
+1. Tải [`dist/ChupManHinh.exe`](dist/ChupManHinh.exe) rồi chạy. Biểu tượng hiện ở khay hệ thống.
 2. Nhấn **PrtSc** (hoặc bấm vào biểu tượng khay).
 3. Kéo để chọn vùng, hoặc bấm một cái để chọn cả cửa sổ.
 4. Ghi chú nếu cần, rồi **Enter** để sao chép và dán vào chat, hoặc **Ctrl+S** để lưu tệp.
