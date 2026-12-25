@@ -20,4 +20,6 @@ pub mod output;
 #[cfg(windows)]
 pub mod overlay;
 #[cfg(windows)]
+pub mod pin;
+#[cfg(windows)]
 pub mod render;

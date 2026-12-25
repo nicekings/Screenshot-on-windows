@@ -4,6 +4,7 @@ use crate::config::*;
 use crate::gfx::{self, wide};
 use crate::output::{self, Image};
 use crate::overlay::{self, Mode, report};
+use crate::pin;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -32,10 +33,12 @@ const REGION: usize = 1;
 const FULL: usize = 2;
 const WINDOW: usize = 3;
 const DELAYED: usize = 4;
+const LAST: usize = 5;
 const OPEN_DIR: usize = 10;
 const AUTO_SAVE: usize = 11;
 const AUTO_START: usize = 12;
-const PRTSC_SETTINGS: usize = 13;
+const TAKE_PRTSC: usize = 13;
+const CLOSE_PINS: usize = 15;
 const QUIT: usize = 14;
 const PRESET: usize = 100;
 
@@ -99,6 +102,7 @@ pub fn run() {
             CONFIG.set(Config::parse(&text));
         }
         overlay::register(update_config);
+        pin::register();
 
         let (class, title) = (wide(CLASS), wide(NAME));
         let instance = GetModuleHandleW(null());
@@ -144,6 +148,8 @@ pub fn run() {
             set_autostart(true); // exe có thể đã bị dời sang thư mục khác
         }
 
+        offer_prtsc(hwnd);
+
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
@@ -155,7 +161,12 @@ pub fn run() {
 /// Đăng ký lại mọi phím tắt, trả về những phím bị ứng dụng khác chiếm.
 fn register_hotkeys(hwnd: HWND) -> Vec<Hotkey> {
     let c = config();
-    let all = [(REGION, c.region), (FULL, c.full), (WINDOW, c.window)];
+    let all = [
+        (REGION, c.region),
+        (FULL, c.full),
+        (WINDOW, c.window),
+        (LAST, c.last),
+    ];
     let mut failed = Vec::new();
     for (id, _) in all {
         unsafe { UnregisterHotKey(hwnd, id as i32) };
@@ -307,6 +318,104 @@ fn set_autostart(on: bool) {
     }
 }
 
+const KEYBOARD_KEY: &str = r"Control Panel\Keyboard";
+const SNIPPING_VALUE: &str = "PrintScreenKeyForSnippingEnabled";
+
+fn read_dword(key: &str, name: &str) -> Option<u32> {
+    let (key, name) = (wide(key), wide(name));
+    let (mut v, mut len) = (0u32, 4u32);
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            &mut v as *mut _ as _,
+            &mut len,
+        )
+    };
+    (code == ERROR_SUCCESS).then_some(v)
+}
+
+fn is_windows_11() -> bool {
+    let key = wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let name = wide("CurrentBuildNumber");
+    let mut buf = [0u16; 16];
+    let mut len = size_of_val(&buf) as u32;
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buf.as_mut_ptr() as _,
+            &mut len,
+        )
+    };
+    let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    let build = String::from_utf16_lossy(&buf[..end]).parse().unwrap_or(0);
+    code == ERROR_SUCCESS && build >= 22000
+}
+
+/// Snipping Tool có đang giữ phím PrtSc không; `None` nếu Windows này không có mục đó.
+/// Windows 11 bật sẵn khi chưa có giá trị trong registry, Windows 10 thì tắt.
+fn snipping_owns_prtsc() -> Option<bool> {
+    match read_dword(KEYBOARD_KEY, SNIPPING_VALUE) {
+        Some(v) => Some(v != 0),
+        None => is_windows_11().then_some(true),
+    }
+}
+
+/// Chính là công tắc "Use the Print screen key…" trong Cài đặt Windows.
+fn give_prtsc_to_snipping(hwnd: HWND, on: bool) {
+    let (key, name, value) = (wide(KEYBOARD_KEY), wide(SNIPPING_VALUE), on as u32);
+    let code = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            REG_DWORD,
+            &value as *const _ as _,
+            4,
+        )
+    };
+    if code != ERROR_SUCCESS {
+        let e = "Không đổi được thiết lập phím PrtSc của Windows.";
+        return report(null_mut(), Err(e.into()));
+    }
+    let failed = register_hotkeys(hwnd);
+    if on {
+        tray(NIM_MODIFY, Some("Đã trả phím PrtSc cho Snipping Tool."));
+    } else if failed.is_empty() {
+        let text = "Đã nhận phím PrtSc. Nếu Snipping Tool vẫn hiện, hãy đăng xuất \
+                    Windows rồi đăng nhập lại.";
+        tray(NIM_MODIFY, Some(text));
+    } else {
+        warn_hotkeys(&failed);
+    }
+}
+
+/// Hỏi đúng một lần, chỉ khi app muốn dùng PrtSc mà Windows đang dành cho Snipping Tool.
+fn offer_prtsc(hwnd: HWND) {
+    let c = config();
+    let wants = c.region == Config::default().region;
+    if c.asked_prtsc || !wants || snipping_owns_prtsc() != Some(true) {
+        return;
+    }
+    update_config(&|c| c.asked_prtsc = true);
+    let text = "Windows đang dành phím PrtSc cho Snipping Tool.\n\n\
+                Dùng phím này cho Chụp Màn Hình?\n\n\
+                Có thể đổi lại bất cứ lúc nào trong menu ở khay hệ thống.";
+    let flags = MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND;
+    let answer =
+        unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide(NAME).as_ptr(), flags) };
+    if answer == IDYES {
+        give_prtsc_to_snipping(hwnd, false);
+    }
+}
+
 fn show_menu(hwnd: HWND) {
     let c = config();
     unsafe {
@@ -330,7 +439,16 @@ fn show_menu(hwnd: HWND) {
             &format!("Chụp cửa sổ đang mở\t{}", c.window),
             false,
         );
+        add(
+            menu,
+            LAST,
+            &format!("Chụp lại vùng vừa rồi\t{}", c.last),
+            false,
+        );
         add(menu, DELAYED, "Chụp vùng sau 3 giây", false);
+        if pin::any() {
+            add(menu, CLOSE_PINS, "Đóng mọi ảnh ghim", false);
+        }
         line();
         add(menu, OPEN_DIR, "Mở thư mục ảnh", false);
         add(menu, AUTO_SAVE, "Tự lưu một bản khi sao chép", c.auto_save);
@@ -344,12 +462,9 @@ fn show_menu(hwnd: HWND) {
             keys as usize,
             wide("Phím chụp vùng").as_ptr(),
         );
-        add(
-            menu,
-            PRTSC_SETTINGS,
-            "Phím PrtSc trong Cài đặt Windows…",
-            false,
-        );
+        if let Some(owned) = snipping_owns_prtsc() {
+            add(menu, TAKE_PRTSC, "Dùng PrtSc thay Snipping Tool", !owned);
+        }
         add(
             menu,
             AUTO_START,
@@ -375,6 +490,7 @@ fn mode_of(id: usize) -> Option<Mode> {
         REGION | DELAYED => Some(Mode::Region),
         FULL => Some(Mode::FullScreen),
         WINDOW => Some(Mode::ActiveWindow),
+        LAST => Some(Mode::LastArea),
         _ => None,
     }
 }
@@ -382,7 +498,7 @@ fn mode_of(id: usize) -> Option<Mode> {
 fn menu_command(hwnd: HWND, id: usize) {
     match id {
         // Chờ menu mờ hẳn để nó không lọt vào ảnh.
-        REGION | FULL | WINDOW => unsafe {
+        REGION | FULL | WINDOW | LAST => unsafe {
             SetTimer(hwnd, id, 250, None);
         },
         DELAYED => unsafe {
@@ -395,7 +511,8 @@ fn menu_command(hwnd: HWND, id: usize) {
         }
         AUTO_SAVE => update_config(&|c| c.auto_save = !c.auto_save),
         AUTO_START => set_autostart(!autostart_enabled()),
-        PRTSC_SETTINGS => shell_open("ms-settings:easeofaccess-keyboard"),
+        TAKE_PRTSC => give_prtsc_to_snipping(hwnd, snipping_owns_prtsc() == Some(false)),
+        CLOSE_PINS => pin::close_all(),
         QUIT => unsafe {
             DestroyWindow(hwnd);
         },
@@ -407,7 +524,7 @@ fn menu_command(hwnd: HWND, id: usize) {
                 update_config(&|c| {
                     // Hai kiểu chụp không dùng chung một phím: đổi chỗ cho nhau.
                     let old = c.region;
-                    for other in [&mut c.full, &mut c.window] {
+                    for other in [&mut c.full, &mut c.window, &mut c.last] {
                         if *other == k {
                             *other = old;
                         }

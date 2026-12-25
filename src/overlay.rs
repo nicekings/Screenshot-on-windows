@@ -27,6 +27,8 @@ pub enum Mode {
     Region,
     FullScreen,
     ActiveWindow,
+    /// Đúng vùng của lần chụp trước.
+    LastArea,
 }
 
 /// Việc cần làm sau khi đã trả lại quyền mượn `Overlay`: các lệnh này tự chạy vòng lặp
@@ -36,6 +38,7 @@ enum Act {
     None,
     Copy,
     Save,
+    Pin,
     Close,
     CopyColor(u32),
 }
@@ -80,6 +83,9 @@ type UpdateConfig = fn(&dyn Fn(&mut Config));
 
 struct Overlay {
     hwnd: HWND,
+    origin: Pt,
+    /// Vùng vừa xuất ảnh, để lần sau chụp lại.
+    exported: Option<Rect>,
     original: Frame,
     dimmed: Frame,
     /// Ảnh gốc cộng các ghi chú đã hoàn tất.
@@ -151,6 +157,8 @@ pub fn open(shot: Shot, mode: Mode, cfg: &Config) -> Result<(), String> {
 
     let mut o = Overlay {
         hwnd: null_mut(),
+        origin: shot.origin,
+        exported: None,
         original: shot.image,
         dimmed,
         canvas,
@@ -175,6 +183,14 @@ pub fn open(shot: Shot, mode: Mode, cfg: &Config) -> Result<(), String> {
     };
     o.area = match mode {
         Mode::Region => None,
+        // Màn hình chứa vùng cũ có thể đã rút ra; khi đó quay về chọn vùng như thường.
+        Mode::LastArea => cfg
+            .last_area
+            .map(|r| {
+                r.offset(-shot.origin.x, -shot.origin.y)
+                    .intersect(o.canvas.area())
+            })
+            .filter(|r| !r.is_empty()),
         Mode::FullScreen => Some(o.monitor(mouse).area),
         Mode::ActiveWindow => {
             let apps = || o.windows.iter().filter(|w| !w.shell);
@@ -237,8 +253,12 @@ fn close() {
         return;
     };
     let (color, highlight, level) = (o.color, o.highlight, o.level);
+    let exported = o.exported.map(|r| r.offset(o.origin.x, o.origin.y));
     if let Some(update) = ON_CLOSE.get() {
-        update(&move |c| (c.color, c.highlight, c.level) = (color, highlight, level));
+        update(&move |c| {
+            (c.color, c.highlight, c.level) = (color, highlight, level);
+            c.last_area = exported.or(c.last_area);
+        });
     }
     unsafe { DestroyWindow(o.hwnd) };
 }
@@ -259,6 +279,17 @@ fn perform(hwnd: HWND, act: Act) {
                 // Đóng trước rồi mới nén PNG để người dùng thấy phản hồi ngay.
                 close();
                 crate::app::deliver(img);
+            }
+        }
+        Act::Pin => {
+            let shot = with(|o| {
+                let img = o.export()?;
+                let r = o.exported?;
+                Some((img, pt(r.l + o.origin.x, r.t + o.origin.y)))
+            });
+            if let Some(Some((img, at))) = shot {
+                close();
+                crate::pin::open(img, at);
             }
         }
         Act::Save => {
@@ -524,7 +555,11 @@ impl Overlay {
             Act::None
         });
         let area = self.area?.intersect(self.canvas.area());
-        (!area.is_empty()).then(|| Image::crop(&self.canvas, area))
+        if area.is_empty() {
+            return None;
+        }
+        self.exported = Some(area);
+        Some(Image::crop(&self.canvas, area))
     }
 
     // ---- Vẽ ----
@@ -615,6 +650,7 @@ impl Overlay {
             None => 0,
             Some(Cmd::Color(i)) => 30 + i,
             Some(Cmd::Level(i)) => 40 + i,
+            Some(Cmd::Pin) => 50,
             hover => {
                 1 + toolbar::ROW1
                     .iter()
@@ -1103,6 +1139,7 @@ impl Overlay {
             }
             Cmd::Copy => return Act::Copy,
             Cmd::Save => return Act::Save,
+            Cmd::Pin => return Act::Pin,
             Cmd::Close => return Act::Close,
         }
         Act::None
@@ -1282,6 +1319,7 @@ impl Overlay {
             }
             VK_C if self.area.is_none() => return Act::CopyColor(self.color_under_mouse()),
             _ if ctrl || self.area.is_none() => {}
+            VK_G => return Act::Pin,
             _ => {
                 let tool = match vk {
                     VK_V => Tool::Move,

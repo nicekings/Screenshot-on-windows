@@ -4,7 +4,7 @@ use crate::gfx::{Frame, wide};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER;
+use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Graphics::GdiPlus::{
     EncoderParameter, EncoderParameterValueTypeLong, EncoderParameters, GdipCreateBitmapFromScan0,
     GdipDisposeImage, GdipSaveImageToFile, GdipSaveImageToStream, GpImage,
@@ -20,8 +20,8 @@ use windows_sys::core::{GUID, HRESULT};
 
 /// Ảnh BGR 24 bit, hàng trên cùng trước, mỗi hàng đệm tròn 4 byte.
 pub struct Image {
-    w: i32,
-    h: i32,
+    pub w: i32,
+    pub h: i32,
     stride: usize,
     data: Vec<u8>,
 }
@@ -59,6 +59,49 @@ impl Image {
             h: r.h(),
             stride,
             data,
+        }
+    }
+
+    /// Vẽ co giãn vào `r`.
+    pub fn draw(&self, dc: HDC, r: Rect) {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biHeight: -self.h, // hàng đầu tiên nằm trên cùng
+                ..self.header()
+            },
+            ..Default::default()
+        };
+        unsafe {
+            let same = (r.w(), r.h()) == (self.w, self.h);
+            SetStretchBltMode(dc, if same { COLORONCOLOR } else { HALFTONE });
+            SetBrushOrgEx(dc, 0, 0, null_mut());
+            StretchDIBits(
+                dc,
+                r.l,
+                r.t,
+                r.w(),
+                r.h(),
+                0,
+                0,
+                self.w,
+                self.h,
+                self.data.as_ptr() as _,
+                &info,
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            );
+        }
+    }
+
+    fn header(&self) -> BITMAPINFOHEADER {
+        BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: self.w,
+            biHeight: self.h,
+            biPlanes: 1,
+            biBitCount: 24,
+            biSizeImage: self.data.len() as u32,
+            ..Default::default()
         }
     }
 
@@ -139,15 +182,7 @@ impl Image {
 
     /// CF_DIB: phần đầu BITMAPINFOHEADER rồi tới các hàng xếp từ dưới lên.
     fn dib(&self) -> Vec<u8> {
-        let head = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: self.w,
-            biHeight: self.h,
-            biPlanes: 1,
-            biBitCount: 24,
-            biSizeImage: self.data.len() as u32,
-            ..Default::default()
-        };
+        let head = self.header();
         let head = unsafe {
             std::slice::from_raw_parts(&head as *const _ as *const u8, head.biSize as usize)
         };

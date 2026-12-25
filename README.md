@@ -14,17 +14,19 @@ Yêu cầu: Windows 10 (1703) trở lên, 64 bit.
 3. Kéo để chọn vùng, hoặc bấm một cái để chọn cả cửa sổ.
 4. Ghi chú nếu cần, rồi **Enter** để sao chép và dán vào chat, hoặc **Ctrl+S** để lưu tệp.
 
-> **Windows 11:** nếu PrtSc mở Snipping Tool, bấm chuột phải vào biểu tượng khay, chọn
-> *Phím PrtSc trong Cài đặt Windows…* rồi tắt mục dùng Print Screen để mở công cụ chụp.
-> Hoặc đổi sang phím khác ở *Phím chụp vùng*.
+> **Windows 11:** phím PrtSc mặc định dành cho Snipping Tool. Lần chạy đầu, app sẽ hỏi có muốn
+> nhận phím này không; đổi lại được ở mục *Dùng PrtSc thay Snipping Tool* trong menu khay. Nếu
+> Snipping Tool vẫn hiện, hãy đăng xuất Windows rồi đăng nhập lại.
 
 ### Phím tắt
 
 | Phím | Việc |
 |---|---|
 | `PrtSc` / `Ctrl+PrtSc` / `Alt+PrtSc` | Chụp vùng / toàn màn hình / cửa sổ đang mở |
+| `Shift+PrtSc` | Chụp lại đúng vùng vừa rồi |
 | `Enter`, `Ctrl+C`, bấm đúp | Sao chép ảnh |
 | `Ctrl+S` | Lưu PNG, JPG hoặc BMP |
+| `G` | Ghim ảnh nổi trên màn hình |
 | `Ctrl+Z` / `Ctrl+Y` | Hoàn tác / làm lại |
 | `V` `P` `L` `A` `R` `E` `H` `T` `N` `M` | Di chuyển, bút, đường thẳng, mũi tên, chữ nhật, elip, dạ quang, chữ, đánh số, che mờ |
 | `1` `2` `3` hoặc lăn chuột | Độ đậm nét |
@@ -35,6 +37,9 @@ Yêu cầu: Windows 10 (1703) trở lên, 64 bit.
 | `Esc` / chuột phải | Đóng / lùi một bước |
 
 Khi viết chữ: `Enter` để xong, `Shift+Enter` để xuống dòng. Bấm lại vào chữ để sửa.
+
+Ảnh ghim: kéo để dời, lăn chuột để phóng to hoặc thu nhỏ, bấm đúp để đóng, bấm chuột phải để
+sao chép hoặc lưu.
 
 Bấm chuột phải vào biểu tượng khay để chụp sau 3 giây (khi cần chụp menu đang mở), tự lưu một
 bản mỗi lần sao chép, đổi phím chụp, hoặc cho chạy cùng Windows. Cấu hình nằm ở
@@ -68,4 +73,5 @@ cargo build --release --target x86_64-pc-windows-gnu
 | `gfx.rs`, `render.rs` | Vẽ bằng GDI/GDI+ có sẵn trong Windows |
 | `capture.rs`, `output.rs` | Chụp màn hình; clipboard và lưu tệp |
 | `overlay.rs` | Cửa sổ chọn vùng và ghi chú |
+| `pin.rs` | Ảnh ghim |
 | `app.rs` | Khay hệ thống, phím tắt, cấu hình |

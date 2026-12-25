@@ -10,6 +10,7 @@ pub enum Cmd {
     Copy,
     Save,
     Close,
+    Pin,
     Color(usize),
     Level(usize),
 }
@@ -32,6 +33,7 @@ pub const ROW1: [Cmd; 15] = [
     Cmd::Close,
 ];
 
+const PIN_COLUMN: usize = 12;
 pub const CELL: f32 = 42.0;
 
 fn row2() -> impl Iterator<Item = Cmd> {
@@ -45,7 +47,12 @@ pub fn buttons(at: Pt, scale: f32) -> Vec<(Cmd, Rect)> {
     let c = (CELL * scale).round() as i32;
     let cell = |i: usize, row: i32| Rect::xywh(at.x + i as i32 * c, at.y + row * c, c, c);
     let first = ROW1.into_iter().enumerate().map(|(i, b)| (b, cell(i, 0)));
-    let second = row2().enumerate().map(|(i, b)| (b, cell(i, 1)));
+    // Ghim nằm ở cuối hàng hai, ngay dưới nhóm nút xuất ảnh.
+    let pin = (Cmd::Pin, cell(PIN_COLUMN, 1));
+    let second = row2()
+        .enumerate()
+        .map(move |(i, b)| (b, cell(i, 1)))
+        .chain([pin]);
     first.chain(second).collect()
 }
 
@@ -85,6 +92,7 @@ pub fn tooltip(cmd: Cmd) -> &'static str {
         Cmd::Copy => "Sao chép để dán vào chat (Enter hoặc Ctrl+C)",
         Cmd::Save => "Lưu thành tệp (Ctrl+S)",
         Cmd::Close => "Đóng (Esc)",
+        Cmd::Pin => "Ghim ảnh nổi trên màn hình (G)",
         Cmd::Color(i) => ["Đỏ", "Cam", "Vàng", "Xanh lá", "Xanh dương", "Đen", "Trắng"][i],
         Cmd::Level(i) => ["Nét mảnh", "Nét vừa", "Nét đậm"][i],
     }
@@ -130,7 +138,7 @@ mod tests {
     fn buttons_fill_the_bar_without_overlap() {
         let bar = place(rect(400, 300, 1500, 700), SCREEN, 1.25);
         let all = buttons(pt(bar.l, bar.t), 1.25);
-        assert_eq!(all.len(), 25);
+        assert_eq!(all.len(), 26);
         for (i, (_, a)) in all.iter().enumerate() {
             assert_eq!(a.intersect(bar), *a);
             assert!(all[i + 1..].iter().all(|(_, b)| a.intersect(*b).is_empty()));

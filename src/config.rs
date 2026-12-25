@@ -1,4 +1,5 @@
 //! Cấu hình người dùng, lưu dạng `khoá=giá trị` trong config.ini.
+use crate::geom::{Rect, rect};
 use crate::model::COLORS;
 
 pub const MOD_ALT: u32 = 1;
@@ -61,15 +62,28 @@ impl std::fmt::Display for Hotkey {
     }
 }
 
+fn parse_rect(s: &str) -> Option<Rect> {
+    let v: Vec<i32> = s.split(',').map_while(|n| n.trim().parse().ok()).collect();
+    let [l, t, r, b] = v[..] else { return None };
+    // Giới hạn để số rác trong tệp không làm tràn phép tính về sau.
+    let sane = v.iter().all(|n| n.abs() < 1_000_000) && l < r && t < b;
+    sane.then(|| rect(l, t, r, b))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub region: Hotkey,
     pub full: Hotkey,
     pub window: Hotkey,
+    pub last: Hotkey,
     pub color: usize,
     pub highlight: usize,
     pub level: usize,
     pub auto_save: bool,
+    /// Vùng chụp gần nhất, theo toạ độ màn hình.
+    pub last_area: Option<Rect>,
+    /// Đã hỏi về phím PrtSc của Windows 11 rồi thì không hỏi lại.
+    pub asked_prtsc: bool,
     /// Rỗng nghĩa là thư mục Ảnh\Screenshots.
     pub save_dir: String,
 }
@@ -89,10 +103,16 @@ impl Default for Config {
                 mods: MOD_ALT,
                 vk: VK_SNAPSHOT,
             },
+            last: Hotkey {
+                mods: MOD_SHIFT,
+                vk: VK_SNAPSHOT,
+            },
             color: 0,
             highlight: 2,
             level: 1,
             auto_save: false,
+            last_area: None,
+            asked_prtsc: false,
             save_dir: String::new(),
         }
     }
@@ -113,6 +133,9 @@ impl Config {
                 "phim_chup_vung" => c.region = Hotkey::parse(v).unwrap_or(c.region),
                 "phim_toan_man_hinh" => c.full = Hotkey::parse(v).unwrap_or(c.full),
                 "phim_cua_so" => c.window = Hotkey::parse(v).unwrap_or(c.window),
+                "phim_vung_cu" => c.last = Hotkey::parse(v).unwrap_or(c.last),
+                "vung_cu" => c.last_area = parse_rect(v),
+                "da_hoi_prtsc" => c.asked_prtsc = v == "1",
                 "mau" => c.color = index(v, COLORS.len(), c.color),
                 "mau_da_quang" => c.highlight = index(v, COLORS.len(), c.highlight),
                 "net" => c.level = index(v, 3, c.level),
@@ -125,9 +148,13 @@ impl Config {
     }
 
     pub fn to_text(&self) -> String {
+        let area = self.last_area.map_or(String::new(), |r| {
+            format!("{},{},{},{}", r.l, r.t, r.r, r.b)
+        });
         format!(
             "phim_chup_vung={}\r\nphim_toan_man_hinh={}\r\nphim_cua_so={}\r\nmau={}\r\n\
-             mau_da_quang={}\r\nnet={}\r\ntu_luu={}\r\nthu_muc={}\r\n",
+             mau_da_quang={}\r\nnet={}\r\ntu_luu={}\r\nthu_muc={}\r\nphim_vung_cu={}\r\n\
+             vung_cu={}\r\nda_hoi_prtsc={}\r\n",
             self.region,
             self.full,
             self.window,
@@ -135,7 +162,10 @@ impl Config {
             self.highlight,
             self.level,
             self.auto_save as u8,
-            self.save_dir
+            self.save_dir,
+            self.last,
+            area,
+            self.asked_prtsc as u8
         )
     }
 }
@@ -177,10 +207,26 @@ mod tests {
             region: Hotkey::parse("Ctrl+Shift+A").unwrap(),
             color: 4,
             auto_save: true,
+            last_area: Some(rect(-1280, 10, -20, 700)),
+            asked_prtsc: true,
             save_dir: r"D:\Ảnh chụp = mới".into(),
             ..Config::default()
         };
         assert_eq!(Config::parse(&c.to_text()), c);
+    }
+
+    #[test]
+    fn rejects_broken_areas() {
+        for s in [
+            "",
+            "1,2,3",
+            "1,2,3,4,5",
+            "9,9,1,1",
+            "0,0,x,5",
+            "0,0,2000000000,5",
+        ] {
+            assert_eq!(parse_rect(s), None, "{s}");
+        }
     }
 
     #[test]
